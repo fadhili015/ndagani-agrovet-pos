@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+                             https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!--
+        Ndagani Agrovet POS  -  single Maven module.
+
+        One jar, three runnable entry points sharing one MySQL database
+        (ndagani_pos) and the com.ndagani.pos.* packages:
+
+            JavaFX point-of-sale .... com.ndagani.pos.javafx.PosApp
+            Swing back office ....... com.ndagani.pos.swing.BackOfficeApp
+            RMI head-office server .. com.ndagani.pos.rmi.server.RmiServerMain
+
+        Run:
+            mvn javafx:run                              (JavaFX POS)
+            mvn exec:java -Dexec.mainClass=com.ndagani.pos.swing.BackOfficeApp
+            mvn exec:java -Dexec.mainClass=com.ndagani.pos.rmi.server.RmiServerMain
+        or after  mvn package :
+            java -cp target/ndagani-pos-1.0.0.jar com.ndagani.pos.swing.BackOfficeApp
+            java -cp target/ndagani-pos-1.0.0.jar com.ndagani.pos.rmi.server.RmiServerMain
+    -->
+
+    <groupId>com.ndagani</groupId>
+    <artifactId>ndagani-pos</artifactId>
+    <version>1.0.0</version>
+    <packaging>jar</packaging>
+
+    <name>Ndagani Agrovet POS</name>
+    <description>
+        JavaFX point-of-sale + Swing back office + RMI head-office service
+        for Ndagani Agrovet, sharing a single MySQL database.
+    </description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <maven.compiler.release>17</maven.compiler.release>
+        <javafx.version>21.0.2</javafx.version>
+        <mysql.connector.version>8.4.0</mysql.connector.version>
+        <junit.version>5.10.2</junit.version>
+    </properties>
+
+    <dependencies>
+        <!-- JavaFX UI toolkit for the point-of-sale client (openjfx, Maven). -->
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-controls</artifactId>
+            <version>${javafx.version}</version>
+        </dependency>
+
+        <!-- MySQL JDBC driver (Connector/J 8). Auto-registers via ServiceLoader. -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <version>${mysql.connector.version}</version>
+        </dependency>
+
+        <!-- Test only: used by the optional H2 (MySQL mode) checkout smoke test. -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>2.2.224</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <!--
+            os-maven-plugin provides ${os.detected.classifier} so the openjfx
+            platform-native (linux/mac/windows) jars are pulled automatically.
+        -->
+        <extensions>
+            <extension>
+                <groupId>kr.motd.maven</groupId>
+                <artifactId>os-maven-plugin</artifactId>
+                <version>1.7.1</version>
+            </extension>
+        </extensions>
+
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <release>${maven.compiler.release}</release>
+                </configuration>
+            </plugin>
+
+            <!-- Run the JavaFX POS client:  mvn javafx:run -->
+            <plugin>
+                <groupId>org.openjfx</groupId>
+                <artifactId>javafx-maven-plugin</artifactId>
+                <version>0.0.8</version>
+                <configuration>
+                    <mainClass>com.ndagani.pos.javafx.PosApp</mainClass>
+                </configuration>
+            </plugin>
+
+            <!-- Run the Swing back office or the RMI server:
+                 mvn exec:java -Dexec.mainClass=com.ndagani.pos.swing.BackOfficeApp -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.3.0</version>
+                <configuration>
+                    <mainClass>com.ndagani.pos.swing.BackOfficeApp</mainClass>
+                </configuration>
+            </plugin>
+
+            <!-- Build a single fat jar containing all dependencies.
+                 Manifest main class is the JavaFX POS; the Swing and RMI
+                 entry points are launched with  java -cp <jar> <mainClass>. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.5.3</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals><goal>shade</goal></goals>
+                        <configuration>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>com.ndagani.pos.javafx.PosApp</mainClass>
+                                </transformer>
+                                <!-- Keep Connector/J's META-INF/services driver registration. -->
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                            </transformers>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                        <exclude>module-info.class</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
+            </plugin>
+        </plugins>
+    </build>
+</project>
